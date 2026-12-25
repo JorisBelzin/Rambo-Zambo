@@ -152,7 +152,7 @@ function hud() {
 const btn = (a, t, c = '', v = '', x = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${c}" ${x}>${t}</button>`, img = (c, x = '') => `<img src="${face[c] || face[0]}" alt="" ${x}>`;
 const bar = d => `<div class="bar"><i style="animation-duration:${d}s"></i></div>`, chars = (sel, used = []) => `<div class="fig" role="group" aria-label="Figur wählen">${MON.map((m, c) => `<button data-a="chr" data-v="${c}" class="${c === sel ? 'on' : ''}" aria-label="${m[0]}" ${used.includes(c) ? 'disabled' : ''}>${img(c)}</button>`).join('')}</div>`;
 const VIEW = {
-  menu: () => `<div class="in menu"><h1>Remmidemmi</h1>${A.msg ? `<p class="note">${esc(A.msg)}</p>` : ''}<div class="box"><label for="nm">Dein Name</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Spitzname" value="${esc(A.name)}">${chars(A.c)}<div id="ls"></div>${btn('solo', 'Gegen Computer spielen', 'go')}<div class="two">${btn('duo', 'Zu zweit an einem Gerät', 'y')}${btn('make', 'Online-Raum öffnen', 'q', '', 'id="mk"')}</div><p class="sm" id="nt"></p></div></div>`,
+  menu: () => `<div class="in menu"><h1>Rambo Zambo</h1>${A.msg ? `<p class="note">${esc(A.msg)}</p>` : ''}<div class="box"><label for="nm">Dein Name</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Spitzname" value="${esc(A.name)}">${chars(A.c)}<div id="ls"></div>${btn('solo', 'Gegen Computer spielen', 'go')}<div class="two">${btn('duo', 'Zu zweit an einem Gerät', 'y')}${btn('make', 'Online-Raum öffnen', 'q', '', 'id="mk"')}</div><p class="sm" id="nt"></p></div></div>`,
   wait: () => `<div class="in"><div class="box"><h2>Verbinde …</h2>${btn('out', 'Abbrechen')}</div></div>`,
   lobby() {
     const R = A.R, h = A.host, me = R.pl.find(p => p.id === A.id) || {};
