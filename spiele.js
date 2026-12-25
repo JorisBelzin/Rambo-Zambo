@@ -26,13 +26,13 @@ function rnd(st) { // Zufall liegt im Spielstand, damit alle Geräte gleich rech
 const MODS = {
   fast: ['Turbo', 'Alles läuft doppelt so schnell!', () => true],
   giant: ['Riesenmonster', 'Alle sind riesig!', G => !G.jump && !G.side],
-  slip: ['Schmierseife', 'Der Boden ist spiegelglatt!', G => !G.side && !G.snake],
+  slip: ['Schmierseife', 'Der Boden ist spiegelglatt!', G => !G.side && !G.snake && !G.fix],
   moon: ['Mondluft', 'Sprünge dauern viel länger!', G => G.jump || G.side],
-  power: ['Dauerfeuer', 'Der Aktionsknopf lädt dreimal so schnell!', G => !G.side && !G.jump],
-  fog: ['Stromausfall', 'Du siehst nur deine Umgebung!', G => !G.two]
+  power: ['Dauerfeuer', 'Der Aktionsknopf lädt dreimal so schnell!', G => !G.side && !G.jump && !G.fix],
+  fog: ['Stromausfall', 'Du siehst nur deine Umgebung!', G => !G.two && !G.fix]
 };
 /* Umgebung einer Runde: grp = Gruppe je Spieler, auth = dieses Gerät entscheidet */
-const makeC = (gid, grp, auth, mod = '', boss = -1) => ({ gid, G: GAMES[gid], n: grp.length, grp, auth, mod, boss, mem: [], sz: mod === 'giant' ? 1.45 : 1 });
+const makeC = (gid, grp, auth, mod = '', boss = -1) => ({ gid, G: GAMES[gid], n: grp.length, grp, auth, mod, boss, mem: [], lvl: 1, sz: mod === 'giant' ? 1.45 : 1 });
 const foe = (C, i, j) => C.grp[i] !== C.grp[j];
 const rad = (C, i) => 24 * C.sz * (C.boss === i ? 1.4 : 1);
 const mass = (C, i) => C.boss === i ? BOSS.schubs[C.n - 1] : 1;
@@ -138,9 +138,13 @@ function around(p, v, list) { // weicht Hindernissen auf dem Weg seitlich aus
   for (const [x, y, q] of list || []) { const dx = x - p.x, dy = y - p.y, d = H(dx, dy); if (d < q + 62 && dx * v[0] + dy * v[1] > 0) { const s = dx * v[1] - dy * v[0] > 0 ? 1 : -1; return [v[0] * .3 - dy / d * s, v[1] * .3 + dx / d * s]; } } return v;
 }
 function flee(p, q, R) { const d = H(p.x, p.y), v = to(q, p.x, p.y); if (d > R * .6) { const s = p.x * v[1] - p.y * v[0] > 0 ? 1 : -1, k = (d - R * .6) / (R * .4); return [v[0] * (1 - k) - p.y / d * s * k - p.x / d * k * .5, v[1] * (1 - k) + p.x / d * s * k - p.y / d * k * .5]; } return v; }
-function botInput(st, C, i) {
-  const m = C.mem[i] || (C.mem[i] = { t: -999, o: [0, 0, 0] });
-  if (st.t >= m.t || st.t < m.b) { m.b = st.t; m.t = st.t + (C.G.quick ? 3 : 5 + Math.random() * 7); m.o = st.t < 0 || st.p[i].out ? [0, 0, 0] : C.G.bot(st, i, C, m, st.t - st.h0); }
+const LEVELS = ['Leicht', 'Mittel', 'Schwer'];
+function botInput(st, C, i) { // C.lvl: 0 leicht (träge, ungenau, vergisst Aktionen), 1 mittel, 2 schwer (reagiert schnell)
+  const L = C.lvls ? C.lvls[i] : C.lvl, m = C.mem[i] || (C.mem[i] = { t: -999, o: [0, 0, 0] });
+  if (st.t >= m.t || st.t < m.b) {
+    m.b = st.t; m.t = st.t + (C.G.quick ? [5, 3, 2][L] : [12, 5, 2][L] + Math.random() * [14, 7, 3][L]); m.o = st.t < 0 || st.p[i].out ? [0, 0, 0] : C.G.bot(st, i, C, m, st.t - st.h0);
+    if (!L) { if (Math.random() < .3) m.e = (Math.random() - .5) * 1.3; const c = Math.cos(m.e || 0), s = Math.sin(m.e || 0), [x, y, a] = m.o; m.o = [x * c - y * s, x * s + y * c, a && (C.gid === 'eisstock' || Math.random() < (C.G.jump || C.G.side ? .8 : .55))]; }
+  }
   return enc(m.o[0], m.o[1], m.o[2] && (C.G.hold || st.t < m.b + 3));
 }
 
@@ -421,6 +425,72 @@ GAMES.sterne = {
     const p = st.p[i]; for (const s of st.q) if (s[3] === 2 && s[2] < 40 && H(s[0] - p.x, s[1] - p.y) < 95) { const v = to({ x: s[0], y: s[1] }, p.x, p.y); return [v[0], v[1], s[2] < 18]; }
     let b = null, bd = 1e9; for (const s of st.q) if (s[3] < 2) { let d = H(s[0] - p.x, s[1] - p.y) - (s[3] ? 130 : 0); st.p.forEach((q, j) => { if (j !== i && H(s[0] - q.x, s[1] - q.y) < d - 25) d += 90; }); if (d < bd) { bd = d; b = s; } }
     if (!b) return [...to(p, 0, 0), 0]; const d = H(b[0] - p.x, b[1] - p.y); return d < 12 ? [0, 0, 0] : [...to(p, b[0], b[1]), d > 90 && d < 190 && Math.random() < .2];
+  }
+};
+/* ==== 13 Seifenkisten: Rennen auf einer Kleeblatt-Strecke, s = zurückgelegte Teilstücke ==== */
+const ROAD = [...Array(72)].map((_, k) => { const a = -Math.PI / 2 + k / 72 * TAU, r = 196 + 44 * Math.cos(3 * (a + Math.PI / 2)); return [Math.cos(a) * r, Math.sin(a) * r]; }), LAPS = 5, ROADW = 47;
+GAMES.rennen = {
+  name: 'Seifenkisten', act: 'Turbo', time: 60, fix: 0, col: '#3d8f52', cdm: 170, pads: [12, 36, 60],
+  goal: 'Fünf Runden im Uhrzeigersinn! Neben der Strecke wirst du langsam, gelbe Pfeile geben Schwung.',
+  init(st, C) { st.p.forEach((p, i) => { const k = (71 - (i >> 1) * 2 + 72) % 72, a = ROAD[k], l = H(...a), o = (i % 2 ? 1 : -1) * 20; p.x = a[0] * (1 + o / l); p.y = a[1] * (1 + o / l); p.f = 0; p.k = k; p.s = k - 72; p.fin = 0; }); st.fe = 0; },
+  near(x, y) { let b = 0, bd = 1e9; for (let k = 0; k < 72; k++) { const d = H(ROAD[k][0] - x, ROAD[k][1] - y); if (d < bd) { bd = d; b = k; } } return [b, bd]; },
+  step(st, C) {
+    st.p.forEach((p, i) => {
+      if (p.fin) { p.vx *= .95; p.vy *= .95; p.x += p.vx * DT; p.y += p.vy * DT; return; }
+      dash(st, C, i, 300, 170); const [k, d] = this.near(p.x, p.y), off = d > ROADW; walk(p, C, off ? 420 : 760, off ? 4.6 : 3.3); stay(p, rad(C, i), 298, [[0, 0, 60]]);
+      const g = (k - p.k + 108) % 72 - 36; if (Math.abs(g) <= 7) { p.k = k; p.s += g; }
+      if (this.pads.includes(k) && !off && !p.bo) { const q = ROAD[(k + 2) % 72], v = to({ x: ROAD[k][0], y: ROAD[k][1] }, q[0], q[1]); p.vx += v[0] * 190; p.vy += v[1] * 190; p.bo = 40; emit(st, C, 'dash', p.x, p.y, i); } if (p.bo > 0) p.bo--;
+      if (C.auth && p.s >= LAPS * 72) { p.fin = st.t; if (!st.fe) st.fe = st.t; emit(st, C, 'gold', p.x, p.y, i); }
+    });
+    bump(st, C, 90); if (C.auth && st.fe && (st.t > st.fe + 480 || st.p.every(p => p.fin))) gameOver(st, C);
+  },
+  val: p => p.fin ? 1e6 - p.fin : p.s, show: p => p.fin ? 'Ziel' : clamp(Math.floor(p.s / 72) + 1, 1, LAPS) + '/' + LAPS,
+  bot(st, i, C, m) { const p = st.p[i]; if (m.w === undefined || Math.random() < .04) m.w = (Math.random() - .5) * 44; const q = ROAD[(p.k + 6) % 72], l = H(...q), v = to(p, q[0] * (1 + m.w / l), q[1] * (1 + m.w / l)); return [v[0], v[1], this.near(p.x, p.y)[1] < 30 && Math.cos(p.f) * v[0] + Math.sin(p.f) * v[1] > .9 && Math.random() < .3]; }
+};
+/* ==== 14 Eisstock: b = Stöcke [x,y,vx,vy,Besitzer], q = Schwung beim Halten, n = Stöcke übrig ==== */
+const RINGS = [[34, 5], [78, 3], [124, 1]];
+GAMES.eisstock = {
+  name: 'Eisstock', act: 'Schwung', time: 45, sum: 1, hold: 1, quick: 1, fix: 1, col: '#2d7fa6', cdm: 0, sr: 262,
+  goal: 'Zielen, Knopf halten, im richtigen Moment loslassen! Je näher dein Stock an der Mitte liegt, desto mehr Punkte: 5, 3 oder 1.',
+  init(st) { st.b = []; st.sl = 0; st.p.forEach(p => { p.n = 5; p.q = 0; p.f = Math.atan2(-p.y, -p.x); }); },
+  pow: q => 170 + (q > 60 ? 120 - q : q) * 3.4,
+  step(st, C) {
+    const R = 17 * C.sz;
+    st.p.forEach((p, i) => {
+      const mid = Math.atan2(-p.y, -p.x), [x, y] = DIR[p.i]; if (x || y) p.f += clamp(turn(mid + clamp(turn(Math.atan2(y, x), mid), -.8, .8), p.f), -.03, .03);
+      if (p.i > 40 && p.n > 0 && p.cd <= 0) { p.q = p.q >= 119 ? 1 : p.q + 1; }
+      else if (p.q > 0) { const v = this.pow(p.q), c = Math.cos(p.f), s = Math.sin(p.f); st.b.push([p.x + c * 42, p.y + s * 42, c * v, s * v, i]); p.n--; p.q = 0; p.cd = 80; emit(st, C, 'throw', p.x, p.y, i); }
+    });
+    let mv = 0; for (const b of st.b) { const v = H(b[2], b[3]); if (v > 0) { const n = Math.max(0, v - 150 * DT); b[2] *= n / v; b[3] *= n / v; b[0] += b[2] * DT; b[1] += b[3] * DT; if (n) mv = 1; } }
+    for (let i = 0; i < st.b.length; i++) for (let j = i + 1; j < st.b.length; j++) { const a = st.b[i], b = st.b[j], dx = b[0] - a[0], dy = b[1] - a[1], d = H(dx, dy) || 1; if (d >= 2 * R) continue; const nx = dx / d, ny = dy / d, o = R - d / 2, v = (a[2] - b[2]) * nx + (a[3] - b[3]) * ny; a[0] -= nx * o; a[1] -= ny * o; b[0] += nx * o; b[1] += ny * o; if (v > 0) { a[2] -= nx * v * .92; a[3] -= ny * v * .92; b[2] += nx * v * .92; b[3] += ny * v * .92; if (v > 60) emit(st, C, 'hit', a[0] + nx * R, a[1] + ny * R); } }
+    st.b = st.b.filter(b => H(b[0], b[1]) < 292); st.p.forEach((p, i) => p.s = st.b.reduce((n, b) => { if (b[4] !== i) return n; const d = H(b[0], b[1]), g = RINGS.find(g => d < g[0] + R * .4); return n + (g ? g[1] : 0); }, 0));
+    st.sl = mv || st.p.some(p => p.n) ? 0 : st.sl + 1; if (C.auth && st.sl > 50) { if (st.ot || !this.tie(st, C)) gameOver(st, C); else { st.ot = 1; st.end = Math.max(st.end, st.t + 600); st.p.forEach(p => p.n = 1); st.sl = 0; emit(st, C, 'ot', 0, 0); } }
+  },
+  tie(st, C) { const v = [...groupVals(st, C).values()], t = Math.max(...v); return v.filter(x => x === t).length > 1; },
+  val: p => p.s, show: p => p.s,
+  bot(st, i, C, m) {
+    const p = st.p[i]; if (!p.n) return [0, 0, 0]; if (!p.q && !m.go) { m.go = st.t + 20 + Math.random() * 70; const foeIn = st.b.filter(b => foe(C, b[4], i) && H(b[0], b[1]) < 80)[0], a = Math.random() < .35 && foeIn ? foeIn : [0, 0], w = Math.atan2(a[1] - p.y, a[0] - p.x) + (Math.random() - .5) * .16; m.a = [Math.cos(w), Math.sin(w)]; m.q = clamp((Math.sqrt(300 * (H(p.x - a[0], p.y - a[1]) - 42)) + (a[0] ? 45 : 0) - 170) / 3.4 + (Math.random() - .5) * 20, 3, 60); }
+    if (st.t < m.go) return [...m.a, 0]; if (p.q >= m.q) { m.go = 0; return [...m.a, 0]; } return [...m.a, 1];
+  }
+};
+/* ==== 15 Stuhltanz: m > 0 = Musik läuft noch so lange, c = Stühle [x,y,Besitzer], w = Schritte seit Musikstopp ==== */
+GAMES.stuhl = {
+  name: 'Stuhltanz', act: 'Rempeln', time: 100, surv: 1, col: '#c2477f', cdm: 80, sr: 190,
+  goal: 'Lauf, solange die Musik spielt! Stoppt sie, fallen Stühle vom Himmel, aber einer zu wenig. Wer stehen bleibt, ist raus.',
+  init(st) { st.p.forEach(p => p.sit = -1); this.play(st); },
+  play(st) { st.m = 170 + rnd(st) * 230 | 0; st.c = []; st.w = 0; st.p.forEach(p => p.sit = -1); },
+  step(st, C) {
+    const live = st.p.filter(p => !p.out).length;
+    if (st.m > 0) { if (--st.m <= 0) { if (!C.auth) st.m = 1; else { for (let k = 0, z = 0; k < live - 1 && z < 300; z++) { const a = rnd(st) * TAU, r = Math.sqrt(rnd(st)) * 230, x = Math.round(Math.cos(a) * r), y = Math.round(Math.sin(a) * r); if (st.c.every(c => H(c[0] - x, c[1] - y) > 75)) { st.c.push([x, y, -1]); k++; } } st.w = 0; emit(st, C, 'stop', 0, 0); } } } else st.w++;
+    st.p.forEach((p, i) => { if (p.out || p.sit >= 0) return; dash(st, C, i, 340, 80); walk(p, C, 800, 3.5); stay(p, rad(C, i), 290); });
+    for (let i = 0; i < C.n; i++) if (st.p[i].sit >= 0) st.p[i].z = 1; bump(st, C, 170); for (const p of st.p) p.z = 0;
+    if (!C.auth || st.m > 0) return;
+    if (st.w > 34) st.c.forEach((c, k) => { if (c[2] >= 0) return; let b = -1, bd = 30; st.p.forEach((p, i) => { const d = H(p.x - c[0], p.y - c[1]); if (!p.out && p.sit < 0 && d < bd) { bd = d; b = i; } }); if (b >= 0) { const p = st.p[b]; c[2] = b; p.sit = k; p.x = c[0]; p.y = c[1] - 10; p.vx = p.vy = 0; emit(st, C, 'coin2', c[0], c[1], b); } });
+    if (st.w > 40 && (st.c.every(c => c[2] >= 0) || st.w > 600)) { if (st.w <= 600 || st.p.some(p => p.sit >= 0)) st.p.forEach((p, i) => { if (!p.out && p.sit < 0) kill(st, C, i); }); this.play(st); }
+  },
+  bot(st, i, C, m) {
+    const p = st.p[i]; if (p.sit >= 0) return [0, 0, 0]; if (st.m > 0) { m.re = 0; const d = H(p.x, p.y) || 1, k = d < 110 ? .7 : d > 210 ? -.7 : 0; return [-p.y / d + p.x / d * k, p.x / d + p.y / d * k, 0]; } if (!m.re) m.re = 6 + Math.random() * 26; if (st.w < m.re) return [0, 0, 0];
+    let b = null, bd = 1e9; for (const c of st.c) if (c[2] < 0) { let d = H(c[0] - p.x, c[1] - p.y); st.p.forEach((q, j) => { if (j !== i && !q.out && q.sit < 0 && H(c[0] - q.x, c[1] - q.y) < d - 30) d += 70; }); if (d < bd) { bd = d; b = c; } } return b ? [...to(p, b[0], b[1]), bd > 70 && bd < 170 && Math.random() < .3] : [0, 0, 0];
   }
 };
 const IDS = Object.keys(GAMES);
