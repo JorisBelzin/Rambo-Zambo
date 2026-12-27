@@ -143,7 +143,7 @@ function botInput(st, C, i) { // C.lvl: 0 leicht (träge, ungenau, vergisst Akti
   const L = C.lvls ? C.lvls[i] : C.lvl, m = C.mem[i] || (C.mem[i] = { t: -999, o: [0, 0, 0] });
   if (st.t >= m.t || st.t < m.b) {
     m.b = st.t; m.t = st.t + (C.G.quick ? [5, 3, 2][L] : [12, 5, 2][L] + Math.random() * [14, 7, 3][L]); m.o = st.t < 0 || st.p[i].out ? [0, 0, 0] : C.G.bot(st, i, C, m, st.t - st.h0);
-    if (!L) { if (Math.random() < .3) m.e = (Math.random() - .5) * 1.3; const c = Math.cos(m.e || 0), s = Math.sin(m.e || 0), [x, y, a] = m.o; m.o = [x * c - y * s, x * s + y * c, a && (C.gid === 'eisstock' || Math.random() < (C.G.jump || C.G.side ? .8 : .55))]; }
+    if (!L) { if (Math.random() < .3) m.e = (Math.random() - .5) * 1.3; const c = Math.cos(m.e || 0), s = Math.sin(m.e || 0), [x, y, a] = m.o; m.o = [x * c - y * s, x * s + y * c, a && (C.gid === 'eisstock' || C.gid === 'backe' || Math.random() < (C.G.jump || C.G.side ? .8 : .55))]; }
   }
   return enc(m.o[0], m.o[1], m.o[2] && (C.G.hold || st.t < m.b + 3));
 }
@@ -492,6 +492,109 @@ GAMES.stuhl = {
     const p = st.p[i]; if (p.sit >= 0) return [0, 0, 0]; if (st.m > 0) { m.re = 0; const d = H(p.x, p.y) || 1, k = d < 110 ? .7 : d > 210 ? -.7 : 0; return [-p.y / d + p.x / d * k, p.x / d + p.y / d * k, 0]; } if (!m.re) m.re = 6 + Math.random() * 26; if (st.w < m.re) return [0, 0, 0];
     let b = null, bd = 1e9; for (const c of st.c) if (c[2] < 0) { let d = H(c[0] - p.x, c[1] - p.y); st.p.forEach((q, j) => { if (j !== i && !q.out && q.sit < 0 && H(c[0] - q.x, c[1] - q.y) < d - 30) d += 70; }); if (d < bd) { bd = d; b = c; } } return b ? [...to(p, b[0], b[1]), bd > 70 && bd < 170 && Math.random() < .3] : [0, 0, 0];
   }
+};
+/* ==== 16 Pupsalarm: q = Bohnen [x,y], c = Wolken [x,y,Restzeit,Besitzer,Radius], p.b = gefutterte Bohnen ==== */
+GAMES.pups = {
+  name: 'Pupsalarm', act: 'Pupsen', time: 45, sum: 1, col: '#8a7a2f', cdm: 0,
+  goal: 'Futtere Bohnen und lass dann einen fahren! Wer in deine Wolke gerät, kippt um, und du bekommst 1 Punkt. Mehr Bohnen, mehr Wumms!',
+  init(st) { st.q = []; st.c = []; st.p.forEach(p => { p.b = 1; p.fz = 0; p.hv = 0; }); for (let k = 0; k < 6; k++) this.bean(st); },
+  bean(st) { const a = rnd(st) * TAU, r = Math.sqrt(rnd(st)) * 260; st.q.push([Math.round(Math.cos(a) * r), Math.round(Math.sin(a) * r)]); },
+  step(st, C, T) {
+    st.p.forEach((p, i) => {
+      if (p.hv > 0) p.hv--; if (p.d > 0) p.d--; if (p.fz > 0) { p.fz--; p.vx *= .9; p.vy *= .9; p.x += p.vx * DT; p.y += p.vy * DT; } else {
+        walk(p, C, 780, 3.6);
+        if (press(p) && p.b > 0) { const c = Math.cos(p.f), s = Math.sin(p.f), R = 44 + p.b * 13; st.c.push([p.x - c * R * .6, p.y - s * R * .6, 130, i, R]); p.vx += c * (170 + p.b * 65); p.vy += s * (170 + p.b * 65); p.d = 14; p.cd = 25; p.b = 0; emit(st, C, 'pups', p.x, p.y, i); }
+        if (C.auth && p.b < 5) st.q = st.q.filter(q => { if (p.b >= 5 || H(q[0] - p.x, q[1] - p.y) > rad(C, i) + 12) return true; p.b++; emit(st, C, 'happs', q[0], q[1], i); return false; });
+      } stay(p, rad(C, i), 290);
+    });
+    bump(st, C, 60); st.c = st.c.filter(c => --c[2] > 0);
+    for (const c of st.c) if (c[2] < 124) st.p.forEach((p, i) => { if (!foe(C, i, c[3]) || p.hv || H(p.x - c[0], p.y - c[1]) > c[4] + 6) return; p.hv = 130; p.fz = 48; if (C.auth) { st.p[c[3]].s++; emit(st, C, 'coin', p.x, p.y, c[3]); } });
+    if (C.auth && st.q.length < 5 + C.n && T % 24 === 0) this.bean(st);
+  },
+  val: p => p.s, show: p => p.s,
+  bot(st, i, C) {
+    const p = st.p[i]; for (const c of st.c) if (foe(C, i, c[3]) && !p.hv && H(p.x - c[0], p.y - c[1]) < c[4] + 34) return [...flee(p, { x: c[0], y: c[1] }, 290), 0];
+    const [j, d] = near(st, C, i, q => q.hv < 10); if (p.b >= 2 && j >= 0) { const q = st.p[j], v = to(p, q.x, q.y); if (d < 50 + p.b * 9) return [-v[0], -v[1], Math.cos(p.f) * v[0] + Math.sin(p.f) * v[1] < .2]; if (p.b >= 4 || d < 130) return [...v, 0]; }
+    let b = null, bd = 1e9; for (const q of st.q) { const e = H(q[0] - p.x, q[1] - p.y) + Math.random() * 30; if (e < bd) { bd = e; b = q; } } return b ? [...to(p, ...b), 0] : [...to(p, 0, 0), 0];
+  }
+};
+/* ==== 17 Hühnerdiebe: h = Hühner [x,y,vx,vy,Träger], nx/ny = eigenes Nest, k = getragenes Huhn ==== */
+GAMES.huhn = {
+  name: 'Hühnerdiebe', act: 'Spurt', time: 50, sum: 1, col: '#c98a2b', cdm: 95, sr: 238,
+  goal: 'Fang die Hühner und trag sie in dein Nest! Wer dich anrempelt, während du eins trägst, lässt es wieder entwischen.',
+  init(st, C) { st.h = []; st.p.forEach(p => { p.nx = Math.round(p.x); p.ny = Math.round(p.y); p.k = -1; p.hv = 0; }); for (let k = 0; k < Math.min(7, C.n + 2); k++) { const a = rnd(st) * TAU, r = 30 + rnd(st) * 100; st.h.push([Math.cos(a) * r, Math.sin(a) * r, 0, 0, -1]); } },
+  step(st, C) {
+    st.p.forEach((p, i) => { if (p.hv > 0) p.hv--; dash(st, C, i, 350, 95); walk(p, C, p.k >= 0 ? 660 : 800, 3.6); stay(p, rad(C, i), 290); });
+    bump(st, C, 130, (i, j) => { if (!foe(C, i, j)) return; for (const a of [i, j]) { const p = st.p[a]; if (p.k < 0 || p.hv) continue; const h = st.h[p.k]; h[4] = -1; h[2] = Math.cos(st.t) * 260; h[3] = Math.sin(st.t) * 260; p.k = -1; p.hv = 40; emit(st, C, 'gack', p.x, p.y, a); } });
+    st.h.forEach((h, k) => {
+      if (h[4] >= 0) { const p = st.p[h[4]]; h[0] = p.x; h[1] = p.y; if (C.auth && H(p.x - p.nx, p.y - p.ny) < 42) { p.s++; p.k = -1; emit(st, C, 'coin', p.x, p.y - 20, h[4]); const a = rnd(st) * TAU; h[0] = Math.cos(a) * 60; h[1] = Math.sin(a) * 60; h[2] = h[3] = 0; h[4] = -1; } return; }
+      let b = null, bd = 120; for (const p of st.p) { const d = H(p.x - h[0], p.y - h[1]); if (d < bd && p.k < 0) { bd = d; b = p; } } const w = Math.sin(st.t * .021 + k * 2.3) * 3 + k; let ax = Math.cos(w) * 150, ay = Math.sin(w) * 150; if (b) { const v = to(b, h[0], h[1]); ax = v[0] * 620 + ax * .5; ay = v[1] * 620 + ay * .5; }
+      const d = H(h[0], h[1]); if (d > 190) { ax -= h[0] / d * (d - 190) * 9; ay -= h[1] / d * (d - 190) * 9; } h[2] = (h[2] + ax * DT) * .955; h[3] = (h[3] + ay * DT) * .955; h[0] += h[2] * DT; h[1] += h[3] * DT; const e = H(h[0], h[1]); if (e > 275) { h[0] *= 275 / e; h[1] *= 275 / e; }
+      if (C.auth) for (let i = 0; i < C.n; i++) { const p = st.p[i]; if (p.k < 0 && !p.hv && H(p.x - h[0], p.y - h[1]) < rad(C, i) + 13) { p.k = k; h[4] = i; emit(st, C, 'gack', h[0], h[1], i); break; } }
+    });
+  },
+  val: p => p.s, show: p => p.s,
+  bot(st, i, C) {
+    const p = st.p[i]; if (p.k >= 0) { const [j, d] = near(st, C, i), v = to(p, p.nx, p.ny); if (j >= 0 && d < 85) { const f = to(st.p[j], p.x, p.y); return [v[0] + f[0] * .7, v[1] + f[1] * .7, Math.random() < .3]; } return [...v, Math.random() < .08]; }
+    let b = null, bd = 1e9; st.h.forEach(h => { let d = H(h[0] - p.x, h[1] - p.y) + Math.random() * 25; if (h[4] >= 0) { if (!foe(C, i, h[4])) return; d += 70; } if (d < bd) { bd = d; b = h; } }); if (!b) return [...to(p, 0, 0), 0]; return [...to(p, b[0] + b[2] * .15, b[1] + b[3] * .15), bd < 120 && Math.random() < .3];
+  }
+};
+/* ==== 18 Oma guckt!: g = 0 Oma strickt, 1 dreht sich gleich um, 2 guckt; m = Restzeit der Phase ==== */
+GAMES.oma = {
+  name: 'Oma guckt!', act: 'Hechten', time: 50, sum: 1, fix: 1, quick: 1, col: '#5d8f4e', cdm: 90,
+  goal: 'Stibitze Omas Kuchen! Schleich los, solange sie strickt. Dreht sie sich um, sofort stehen bleiben, sonst musst du ganz zurück.',
+  init(st, C) { st.g = 0; st.m = 110; st.w = 0; st.p.forEach((p, i) => { p.x = -220 + 440 * (i + .5) / C.n; p.y = 245; p.f = -Math.PI / 2; p.hv = 0; }); },
+  home(p) { p.y = 245; p.vx = p.vy = 0; p.d = 0; p.hv = 30; },
+  step(st, C) {
+    if (st.g === 2) st.w++; else st.w = 0; // so lange guckt sie schon; kurze Schonfrist für langsame Leitungen
+    if (--st.m <= 0) { if (!C.auth) { if (st.g === 1) { st.g = 2; st.m = 50; } else st.m = 1; } else { st.g = (st.g + 1) % 3; st.m = st.g === 0 ? 55 + rnd(st) * 130 | 0 : st.g === 1 ? 32 : 50 + rnd(st) * 60 | 0; if (st.g) emit(st, C, st.g === 1 ? 'hm' : 'guck', 0, -250); } }
+    st.p.forEach((p, i) => {
+      if (p.hv > 0) { p.hv--; return; } dash(st, C, i, 330, 90); walk(p, C, 800, 7); const r = rad(C, i); p.x = clamp(p.x, -285 + r, 285 - r); p.y = clamp(p.y, -225, 262);
+      if (!C.auth) return; if (st.g === 2 && st.w > 12 && (p.i % 41 || H(p.vx, p.vy) > 45)) { if (p.y < 215) { emit(st, C, 'erwischt', p.x, p.y, i); this.home(p); } } else if (p.y < -185 && Math.abs(p.x) < 200) { p.s++; emit(st, C, 'gold1', p.x, p.y, i); this.home(p); }
+    }); bump(st, C, 60);
+  },
+  val: p => p.s, show: p => p.s,
+  bot(st, i, C, m) {
+    const p = st.p[i], L = C.lvls ? C.lvls[i] : C.lvl; if (st.g === 0) { m.re = undefined; if (m.go === undefined) m.go = st.m - 3 - Math.random() * 18; if (st.m > m.go) return [0, 0, 0]; return [clamp(-p.x / 260, -.5, .5) * (p.y < 0 ? 1 : .2), -1, Math.random() < .12]; }
+    m.go = undefined; if (m.re === undefined) m.re = 4 + Math.random() * [60, 48, 39][L]; return (st.g === 1 ? 32 - st.m : 32 + st.w) > m.re ? [0, 0, 0] : [0, -1, 0];
+  }
+};
+/* ==== 19 Wilder Stier: b = Stiere [x,y,Winkel,Phase,Restzeit,Ziel]; Phase 0 scharren, 1 rennen, 2 benommen ==== */
+GAMES.stier = {
+  name: 'Wilder Stier', act: 'Hechten', time: 60, surv: 1, col: '#b5532d', cdm: 75, posts: posts(3, 125, 30, .5), sr: 200,
+  goal: 'Weich dem wütenden Stier aus! Lock ihn gegen die Fässer, dann ist er kurz benommen. Jeder hat 2 Herzen.',
+  init(st) { st.b = [[0, 0, 0, 2, 90, 0]]; st.p.forEach(p => { p.l = 2; p.hv = 0; }); },
+  step(st, C, T) {
+    if (C.auth && (T === 780 || T === 1700)) st.b.push([0, 0, 0, 2, 60, 0]);
+    st.p.forEach((p, i) => { if (p.out) return; if (p.hv > 0) p.hv--; dash(st, C, i, 380, 75); walk(p, C, 780, 3.5); stay(p, rad(C, i), 290, this.posts); }); bump(st, C, 170);
+    st.b.forEach(b => {
+      b[4]--; if (b[3] === 0) { const q = st.p[b[5]]; if (q && !q.out && b[4] > 9) b[2] += clamp(turn(Math.atan2(q.y - b[1], q.x - b[0]), b[2]), -.11, .11); if (b[4] <= 0) { b[3] = 1; b[4] = 150; emit(st, C, 'muh', b[0], b[1]); } }
+      else if (b[3] === 1) { const v = 400 + Math.min(200, T * .07); b[0] += Math.cos(b[2]) * v * DT; b[1] += Math.sin(b[2]) * v * DT; const o = { x: b[0], y: b[1] }, far = H(o.x, o.y) > 262, n = solid(o, 28, 290, this.posts); if (n) { b[0] = o.x; b[1] = o.y; b[3] = 2; b[4] = far ? 22 : 80; emit(st, C, 'bam', o.x, o.y); } else st.p.forEach((p, i) => { if (p.out || p.hv || H(p.x - b[0], p.y - b[1]) > 30 + rad(C, i) * .85) return; p.hv = 80; p.vx = Math.cos(b[2]) * 430; p.vy = Math.sin(b[2]) * 430; if (C.auth) { p.l--; emit(st, C, 'boom', p.x, p.y, i); if (p.l <= 0) kill(st, C, i); } }); }
+      else if (b[4] <= 0) { if (!C.auth) b[4] = 1; else { const a = st.p.map((p, i) => i).filter(i => !st.p[i].out); b[5] = a[rnd(st) * a.length | 0] || 0; b[3] = 0; b[4] = Math.max(26, 56 - T / 90 | 0); } }
+    });
+  },
+  show: p => p.l + ' ♥',
+  bot(st, i, C, m) {
+    const p = st.p[i], L = C.lvls ? C.lvls[i] : C.lvl, see = [135, 215, 340][L]; for (const b of st.b) { if (b[3] === 2) continue; const c = Math.cos(b[2]), s = Math.sin(b[2]), dx = p.x - b[0], dy = p.y - b[1], a = dx * c + dy * s, w = dx * -s + dy * c; if (b[3] === 0 && (b[5] !== i || b[4] > [6, 14, 22][L])) continue; if (a > -20 && a < see && Math.abs(w) < 62) { const q = Math.abs(w) < 8 ? (m.s || 1) : Math.sign(w); m.s = q; return [-s * q - p.x / 900, c * q - p.y / 900, a < 170 && Math.random() < .35]; } }
+    if (Math.random() < .05) m.s = -(m.s || 1); const d = H(p.x, p.y) || 1, k = d > 225 ? -.8 : d < 150 ? .8 : 0, s = m.s || 1; return [...around(p, [-p.y / d * s * .8 + p.x / d * k, p.x / d * s * .8 + p.y / d * k], this.posts), 0];
+  }
+};
+/* ==== 20 Dicke Backe: q = Größe des Ballons, m = geheime Platzgrenze, lk = Knopf erst loslassen ==== */
+GAMES.backe = {
+  name: 'Dicke Backe', still: 1, act: 'Pusten', time: 40, sum: 1, hold: 1, quick: 1, fix: 1, col: '#d2568c', cdm: 0, sr: 205,
+  goal: 'Knopf halten und den Ballon aufpusten! Rechtzeitig loslassen bringt Punkte, große Ballons viel mehr. Platzt er, gibt es nichts.',
+  init(st) { st.p.forEach(p => { p.q = 0; p.lk = 0; p.hv = 0; this.fresh(st, p); p.f = Math.atan2(-p.y, -p.x); }); },
+  fresh(st, p) { p.m = 55 + Math.sqrt(rnd(st)) * 165 | 0; },
+  worth: q => Math.floor((q / 24) ** 1.5),
+  step(st, C) {
+    st.p.forEach((p, i) => {
+      if (p.hv > 0) p.hv--; const a = p.i > 40; if (!a) p.lk = 0;
+      if (a && !p.lk && p.cd <= 0) { p.q++; if (C.auth && p.q >= p.m) { emit(st, C, 'peng', p.x, p.y, i); p.q = 0; p.lk = 1; p.cd = 45; p.hv = 45; this.fresh(st, p); } }
+      else if (p.q > 0 && !a) { if (C.auth) { const w = this.worth(p.q); p.s += w; if (w) emit(st, C, 'plus', p.x, p.y - 40, w); this.fresh(st, p); } p.q = 0; p.cd = 18; }
+    });
+  },
+  val: p => p.s, show: p => p.s,
+  bot(st, i, C, m) { const p = st.p[i], L = C.lvls ? C.lvls[i] : C.lvl; if (p.lk || p.cd > 0) { m.w = 0; return [0, 0, 0]; } if (!m.w) m.w = 1 + [25, 55, 90][L] + Math.random() * [150, 105, 55][L]; if (p.q >= m.w) { m.w = 0; return [0, 0, 0]; } return [0, 0, 1]; }
 };
 const IDS = Object.keys(GAMES);
 /* Spielstand für die Leitung: runden, Listen kürzen */

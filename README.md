@@ -1,6 +1,6 @@
 # Rambo Zambo
 
-Partyspiel im Browser: 15 Minispiele, 8 Modi, 1 bis 6 Spieler. Allein gegen Computer, zu zweit an einem Gerät oder online mit Raumcode. Kein Konto, keine Installation.
+Partyspiel im Browser: 20 Minispiele, 8 Modi, 1 bis 6 Spieler. Allein gegen Computer, zu zweit an einem Gerät oder online mit Raumcode. Kein Konto, keine Installation.
 
 ## Starten
 
