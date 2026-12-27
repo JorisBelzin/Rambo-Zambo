@@ -72,8 +72,8 @@ function gameOver(st, C) { st.ov = st.t; emit(st, C, 'end', 0, 0); }
 /* Überlebensspiele: Je besiegter Gruppe ein Punkt. War es schnell vorbei, folgt ein weiterer Durchgang. */
 function heatOver(st, C) {
   const m = groupVals(st, C, 1), v = [...m.values()];
-  st.p.forEach((p, i) => p.w += v.filter(x => x < m.get(C.grp[i])).length);
-  if (st.t < 1800 && st.ht < 5 && !C.G.once) st.pz = 80; else gameOver(st, C);
+  st.p.forEach((p, i) => p.w += p.wa = v.filter(x => x < m.get(C.grp[i])).length); // wa: Punkte aus diesem Durchgang, für den Zwischenstand
+  if (st.t - st.ht * 110 < 1690 && st.ht < 5 && !C.G.once) st.pz = C.mod === 'fast' ? 380 : 190; else gameOver(st, C);
 }
 function groupVals(st, C, thisHeat) {
   const m = new Map();

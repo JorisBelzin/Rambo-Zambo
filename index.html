@@ -54,18 +54,20 @@ li.me{background:#ffe9a0}li button{min-height:44px;font-size:15px;padding:4px 10
 #top{position:fixed;z-index:5;right:max(8px,env(safe-area-inset-right));top:max(8px,env(safe-area-inset-top));display:flex;gap:6px}#top.col{flex-direction:column}#top button{width:44px;min-height:44px;padding:8px}#top svg{display:block;width:100%}
 @media(prefers-reduced-motion:reduce){.crew img{animation:none}}
 @media(max-height:520px){.in{padding-top:14px}.pic{height:90px}.menu .box{margin-top:90px}.box{padding:12px;gap:8px}#hud{justify-items:start;padding:0 0 0 10px;width:130px;right:auto}#ch{justify-content:flex-start}h1{font-size:44px}}
+#mid{position:fixed;inset:0;z-index:2;display:grid;place-items:center;padding:16px;pointer-events:none;background:rgba(20,14,60,.4)}#mid[hidden]{display:none}#mid .box{max-width:360px;padding:14px;gap:8px}#mid li{min-height:42px}@media(max-height:520px){#mid .box{max-width:520px}#mid ul{grid-template-columns:1fr 1fr}#mid li{min-height:36px}}
 @media(max-width:480px){.games button{font-size:12.5px}.games span{padding:5px 0;letter-spacing:-.1px}}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="hud" hidden><div id="tm" role="timer"></div><div id="ch"></div></div>
+<div id="mid" hidden></div>
 <div id="big" aria-live="polite"></div>
 <main id="scr"></main>
 <div id="top"><button id="snd" aria-label="Geräusche an oder aus"></button><button id="mus" aria-label="Musik an oder aus"></button><button id="bye" aria-label="Spiel verlassen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg></button></div>
-<script src="spiele.js?v=5"></script>
-<script src="bild.js?v=5"></script>
-<script src="netz.js?v=5"></script>
-<script src="app.js?v=5"></script>
+<script src="spiele.js?v=6"></script>
+<script src="bild.js?v=6"></script>
+<script src="netz.js?v=6"></script>
+<script src="app.js?v=6"></script>
 </body>
 </html>

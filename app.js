@@ -3,7 +3,7 @@
    Online-Räume kommen entweder von Claude (wenn die Seite dort geöffnet ist) oder aus netz.js.
    Der Gastgeber rechnet verbindlich und schickt seinen Spielstand als "presence" des Raums,
    die anderen schicken ihre Eingaben, rechnen sofort selbst voraus und gleichen laufend ab. */
-const VERSION = 5; // bei jeder Änderung erhöhen, auch hinter ?v= in index.html, sonst zeigen Handys alte Dateien
+const VERSION = 6; // bei jeder Änderung erhöhen, auch hinter ?v= in index.html, sonst zeigen Handys alte Dateien
 const PTS = [10, 7, 5, 3, 2, 1], BOTN = ['Robo', 'Blechi', 'Pixel', 'Turbo', 'Zisch', 'Nuss'];
 const MODES = {
   ffa: ['Jeder gegen jeden', '3 Minispiele, Punkte nach Platz.'], team: ['Teams', '2 gegen 2 oder 3 gegen 3, 3 Minispiele.'],
@@ -162,13 +162,21 @@ function draw() {
 }
 function music() { const R = A.R; MUS.play(!R || R.ph !== 'play' ? 'menu' : A.stop || A.st.ov ? '' : A.C.gid === 'stuhl' ? (A.st.m > 0 && A.st.t > 0 ? 'tanz' : '') : A.st.t > -20 ? 'spiel' : ''); }
 function hud() {
-  const R = A.R, on = R && R.ph === 'play' && A.st; $('#hud').hidden = !on; if (!on) return; const st = A.st, C = A.C, me = slots(), s = Math.max(0, Math.ceil((st.end - Math.max(st.t, st.h0)) / 60 / (C.mod === 'fast' ? 2 : 1))); $('#tm').textContent = st.ov ? '' : s;
+  safe('Zwischenstand', mid); const R = A.R, on = R && R.ph === 'play' && A.st; $('#hud').hidden = !on; if (!on) return; const st = A.st, C = A.C, me = slots(), s = Math.max(0, Math.ceil((st.end - Math.max(st.t, st.h0)) / 60 / (C.mod === 'fast' ? 2 : 1))); $('#tm').textContent = st.ov ? '' : s;
   const h = C.G.two ? [0, 1].map(g => `<span style="background:${TEAM[g][1]};color:#fff;padding-left:9px">${TEAM[g][0]} ${st.sc[g] | 0}</span>`).join('') : R.ro.map((r, i) => `<span class="${st.p[i].out ? 'o' : ''} ${me.includes(i) ? 'me' : ''}" ${R.mode === 'team' ? `style="border-color:${TEAM[r.g][1]}"` : ''}><img src="${face(r.c, r.h)}" alt="${esc(r.n)}">${C.G.show ? esc(C.G.show(st.p[i])) : ''}</span>`).join(''); const c = $('#ch'); if (c.dataset.h !== h) { c.dataset.h = h; c.innerHTML = h; }
 }
 /* ==== Bildschirme ==== */
 const btn = (a, t, c = '', v = '', x = '') => `<button data-a="${a}" data-v="${esc(v)}" class="${c}" ${x}>${t}</button>`, img = (c, h = 0) => `<img src="${face(c, h)}" alt="">`;
 const bar = d => `<div class="bar"><i style="animation-duration:${d}s"></i></div>`;
 const und = a => a.length > 1 ? a.slice(0, -1).join(', ') + ' und ' + a[a.length - 1] : a[0] || '';
+const dot = g => `<small style="width:26px;height:26px;border-radius:50%;background:${TEAM[g][1]}"></small>`;
+/* Zwischenstand in der Pause zwischen zwei Durchgängen eines Minispiels */
+function mid() {
+  const R = A.R, st = A.st, C = A.C, on = R && R.ph === 'play' && st && st.pz > 0 && !A.ask, d = $('#mid'); d.hidden = !on; if (!on) return;
+  const team = R.mode === 'team', me = slots(); let L = st.p.map((p, i) => ({ i, g: C.grp[i], w: p.w, a: p.wa | 0, me: me.includes(i) })); if (team) L = [0, 1].map(g => ({ ...L.find(x => x.g === g), me: L.some(x => x.g === g && x.me) }));
+  L.sort((a, b) => b.w - a.w || b.a - a.a); const h = `<div class="box"><h2>Zwischenstand</h2><p class="sm">Nach Durchgang ${st.ht}: ${GAMES[R.gid].name}</p><ul>${L.map(x => `<li class="${x.me ? 'me' : ''}"><i>${1 + L.filter(y => y.w > x.w).length}.</i>${team ? dot(x.g) + `<span>${TEAM[x.g][0]}</span>` : img(R.ro[x.i].c, R.ro[x.i].h) + `<span>${esc(R.ro[x.i].n)}</span>`}<small>+${x.a}</small><b>${x.w}</b></li>`).join('')}</ul></div>`;
+  if (d.dataset.h !== h) { d.dataset.h = h; d.innerHTML = h; }
+}
 const VIEW = {
   menu: () => `<div class="in menu"><h1>Rambo Zambo</h1>${A.msg ? `<p class="note">${esc(A.msg)}</p>` : ''}<div class="box"><div class="who">${btn('look', img(A.c, A.h), 'y', 'a', 'aria-label="Figur und Hut wählen"')}<div><label for="nm">Dein Spitzname</label><input id="nm" maxlength="12" autocomplete="off" placeholder="Wie heißt du?" value="${esc(A.name)}"></div></div><div id="ls"></div>${A.inv ? btn('joininv', 'Mitspielen in Raum ' + A.inv, 'go') : ''}${btn('solo', 'Gegen Computer spielen', A.inv ? '' : 'go')}<div class="two">${btn('duo', 'Zu zweit an einem Gerät', 'y')}${btn('make', 'Online-Raum öffnen', 'q', '', 'id="mk"')}</div>${WEBNET && !A.inv ? `<div class="code"><input id="cd" maxlength="5" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Raumcode" aria-label="Raumcode">${btn('joincode', 'Beitreten', 'q')}</div>` : ''}<div class="two">${btn('look', 'Figuren und Hüte', '', 'a')}${btn('best', 'Bestenliste')}</div><p class="sm" id="nt"></p><p class="sm">Version ${VERSION}</p></div></div>`,
   look() {
@@ -198,7 +206,11 @@ const VIEW = {
     return `<div class="in"><div class="box"><p class="sm">${R.ko ? `K. o., noch ${R.ro.length} dabei` : R.rn > 1 ? `Runde ${R.rd} von ${R.rn}` : MODES[R.mode][0]}</p><h2>${G.name}</h2><img class="pic" src="${pic(R.gid)}" alt="">${MODS[R.mod] ? `<p class="note">${MODS[R.mod][0]}: ${MODS[R.mod][1]}</p>` : ''}${b >= 0 ? `<p class="note">${S.includes(b) ? 'Du bist der Boss! Ein Sieg bringt dir 3 Punkte.' : esc(R.ro[b].n) + ' ist der Boss. Besiegt ihn gemeinsam!'}</p>` : ''}<p>${G.goal}</p><p class="sm">${how}</p>${t ? `<div class="two">${[0, 1].map(g => `<div style="background:${TEAM[g][1]};color:#fff;border-radius:12px;padding:8px;text-align:center;font-weight:800">${TEAM[g][0]}<br>${R.ro.filter(r => r.g === g).map(r => esc(r.n)).join(', ')}</div>`).join('')}</div>` : ''}${S.every(i => i < 0) ? '<p class="note">Du schaust diese Runde zu.</p>' : ''}${bar(R.mod || b >= 0 ? 11 : 9)}${A.host ? btn('skip', 'Los!', 'go') : ''}</div></div>`;
   },
   result() {
-    const R = A.R, o = R.out || []; return `<div class="in"><div class="box"><h2>${R.ko ? o.length ? und(R.ro.filter(r => o.includes(r.id)).map(r => esc(r.n))) + (o.length > 1 ? ' fliegen raus!' : ' fliegt raus!') : 'Gleichstand, alle bleiben drin!' : 'Zwischenstand'}</h2><ul>${R.res.map(r => { const q = R.ro[r.i]; return `<li class="${mine().includes(q.id) ? 'me' : ''}"><i>${r.k}.</i>${img(q.c, q.h)}<span>${esc(q.n)}<small>${esc(r.s)}</small></span>${R.ko ? '' : `<small>+${r.a | 0}</small><b>${R.pts[q.id] | 0}</b>`}</li>`; }).join('')}</ul>${bar(9)}${A.host ? btn('next', 'Weiter', 'go') : ''}</div></div>`;
+    const R = A.R, o = R.out || [], team = R.mode === 'team', rows = R.res.map(r => ({ ...r, q: R.ro[r.i], p: R.pts[R.ro[r.i].id] | 0 }));
+    const nach = `<p class="sm">Nach Runde ${R.rd}${R.ko ? '' : ' von ' + R.rn}: ${GAMES[R.gid].name}</p>`;
+    let L; if (team) L = [0, 1].map(g => { const m = rows.filter(r => r.q.g === g); return { g, p: m[0] ? m[0].p : 0, a: m[0] ? m[0].a : 0, n: und(m.map(r => esc(r.q.n))), me: m.some(r => mine().includes(r.q.id)) }; }); else L = rows;
+    if (!R.ko) L.sort((a, b) => b.p - a.p || (a.k || 0) - (b.k || 0)); const rank = x => R.ko ? x.k : 1 + L.filter(y => y.p > x.p).length;
+    return `<div class="in"><div class="box"><h2>${R.ko ? o.length ? und(R.ro.filter(r => o.includes(r.id)).map(r => esc(r.n))) + (o.length > 1 ? ' fliegen raus!' : ' fliegt raus!') : 'Gleichstand, alle bleiben drin!' : 'Zwischenstand'}</h2>${nach}<ul>${L.map(x => `<li class="${(team ? x.me : mine().includes(x.q.id)) ? 'me' : ''}"><i>${rank(x)}.</i>${team ? dot(x.g) + `<span>${TEAM[x.g][0]}<small>${x.n}</small></span>` : img(x.q.c, x.q.h) + `<span>${esc(x.q.n)}<small>${R.ko ? esc(x.s) : `Runde: Platz ${x.k}${x.s ? ' (' + esc(x.s) + ')' : ''}`}</small></span>`}${R.ko ? '' : `<small>+${x.a | 0}</small><b>${x.p}</b>`}</li>`).join('')}</ul>${bar(9)}${A.host ? btn('next', 'Weiter', 'go') : ''}</div></div>`;
   },
   final() {
     const R = A.R, F = R.fin || [], w = F.filter(f => f.k === 1), n = w.map(f => esc(f.n)); const crew = R.mode === 'team' ? R.ro.filter(r => w.some(f => f.t === r.g))  : w, pt = R.mode !== 'ko' && R.mode !== 'free';
